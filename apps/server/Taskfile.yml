@@ -6,6 +6,11 @@ vars:
   BOB_CONFIG: bobgen.yml
 
 tasks:
+  run:
+    desc: Run the Go server
+    cmds:
+      - go run .
+
   goose:create:
     desc: "Create a new SQL migration file (Usage: task goose:create NAME=init_sync_schema)"
     interactive: true

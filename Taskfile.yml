@@ -1,0 +1,6 @@
+version: "3"
+
+includes:
+  server:
+    taskfile: ./apps/server/Taskfile.yml
+    dir: ./apps/server

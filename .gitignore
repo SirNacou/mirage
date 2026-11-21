@@ -4,10 +4,10 @@ bin/
 dist/
 node_modules/
 
-
 # Go test/build artifacts
 *.test
 *.out
+**/server/data
 
 # Wails configuration and platform files are also ignored by request
 build/

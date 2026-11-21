@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/SirNacou/mirage/apps/server/internal/infra/db/gen/models"
 	"github.com/SirNacou/mirage/apps/server/internal/domain"
+	"github.com/SirNacou/mirage/apps/server/internal/infra/db/gen/models"
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 	"github.com/aarondl/opt/omit"
 	"github.com/stephenafamo/bob"
@@ -64,17 +64,18 @@ func (h *CommitFileHandler) Handle(ctx context.Context, cmd CommitFileCommand) (
 			IsDeleted:    omit.From(cmd.IsDeleted),
 			Chunks:       omit.From(types.NewJSON(json.RawMessage(chunksJSON))),
 		},
-		im.OnConflict(models.Files.Columns.RootID, models.Files.Columns.RelativePath).DoUpdate(
-			im.SetExcluded(
-				models.Files.Columns.Size.Name(),
-				models.Files.Columns.MtimeUnix.Name(),
-				models.Files.Columns.IsDeleted.Name(),
-				models.Files.Columns.Chunks.Name(),
+		im.OnConflict(models.Files.Columns.RootID.Name(), models.Files.Columns.RelativePath.Name()).
+			DoUpdate(
+				im.SetExcluded(
+					models.Files.Columns.Size.Name(),
+					models.Files.Columns.MtimeUnix.Name(),
+					models.Files.Columns.IsDeleted.Name(),
+					models.Files.Columns.Chunks.Name(),
+				),
+				im.SetCol(models.Files.Columns.SyncSeq.Name()).
+					To(psql.Raw("nextval('global_sync_seq')")),
+				im.SetCol(models.Files.Columns.UpdatedAt.Name()).To(psql.Raw("NOW()")),
 			),
-			im.SetCol(models.Files.Columns.SyncSeq.Name()).
-				To(psql.Raw("nextval('global_sync_seq')")),
-			im.SetCol(models.Files.Columns.UpdatedAt.Name()).To(psql.Raw("NOW()")),
-		),
 		im.Returning(models.Files.Columns.SyncSeq),
 	).One(ctx, h.exec)
 	if err != nil {
