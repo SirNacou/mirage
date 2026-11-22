@@ -2,10 +2,17 @@ version: "3"
 
 vars:
   DB_DIR: internal/db/migrations
-  DATABASE_URL: '{{.DATABASE_URL | default "postgres://mirage:mirage@localhost:5432/mirage?sslmode=disable"}}'
   BOB_CONFIG: bobgen.yml
 
 tasks:
+  dev:
+    desc: Start PostgreSQL and DBX, then run the Go server
+    env:
+      DATABASE_URL: '{{.DATABASE_URL}}'
+    cmds:
+      - docker compose --project-directory ../.. -f ../../docker-compose.yml up -d postgres dbx
+      - task: run
+
   run:
     desc: Run the Go server
     cmds:
@@ -43,7 +50,7 @@ tasks:
   bob:gen:
     desc: Generate type-safe Bob ORM models from the live PostgreSQL schema
     cmds:
-      - PSQL_DSN="{{.DATABASE_URL}}" bobgen-psql -c {{.BOB_CONFIG}}
+      - go run github.com/stephenafamo/bob/gen/bobgen-psql@latest -c {{.BOB_CONFIG}}
       - go mod tidy
 
   db:sync:

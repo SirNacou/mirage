@@ -1,5 +1,8 @@
 version: "3"
 
+dotenv:
+  - .env
+
 includes:
   server:
     taskfile: ./apps/server/Taskfile.yml
