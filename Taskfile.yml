@@ -7,3 +7,6 @@ includes:
   server:
     taskfile: ./apps/server/Taskfile.yml
     dir: ./apps/server
+  desktop:
+    taskfile: ./apps/desktop/Taskfile.yml
+    dir: ./apps/desktop

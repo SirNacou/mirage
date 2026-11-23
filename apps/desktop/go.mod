@@ -1,10 +1,11 @@
 module github.com/sirnacou/mirage/apps/desktop
 
-go 1.26.0
+go 1.27.4
 
 require github.com/wailsapp/wails/v3 v3.0.0
 
 require (
+	github.com/SirNacou/mirage/packages/sync-core v0.0.0-20261121193649-1a67b36c4754 // indirect
 	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
@@ -13,3 +14,5 @@ require (
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 )
+
+replace github.com/SirNacou/mirage/packages/sync-core => ../../packages/sync-core
