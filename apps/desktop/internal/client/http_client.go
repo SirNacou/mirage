@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 )
@@ -62,4 +63,29 @@ func (c *SyncClient) CheckBlocks(ctx context.Context, hashes []string) ([]string
 	return out.Missing, nil
 }
 
+func (c *SyncClient) UploadBlock(ctx context.Context, hash string, data []byte) error {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPut,
+		c.baseURL+"/api/sync/blocks/"+hash,
+		bytes.NewReader(data),
+	)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
 
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated &&
+		resp.StatusCode != http.StatusNoContent &&
+		resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("upload block %s: status %d: %s", hash, resp.StatusCode, string(body))
+	}
+	return nil
+}
