@@ -89,3 +89,28 @@ func (c *SyncClient) UploadBlock(ctx context.Context, hash string, data []byte) 
 	}
 	return nil
 }
+
+func (c *SyncClient) DownloadBlock(ctx context.Context, hash string, dst io.Writer) error {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		c.baseURL+"/api/sync/blocks/"+hash,
+		nil,
+	)
+	if err != nil {
+		return err
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download block %s: status %d", hash, resp.StatusCode)
+	}
+
+	_, err = io.Copy(dst, resp.Body)
+	return err
+}
