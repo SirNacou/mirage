@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 )
 
 type SyncClient struct {
@@ -113,4 +115,45 @@ func (c *SyncClient) DownloadBlock(ctx context.Context, hash string, dst io.Writ
 
 	_, err = io.Copy(dst, resp.Body)
 	return err
+}
+
+type CommitFileReq struct {
+	RootID       string              `json:"root_id"`
+	RelativePath string              `json:"relative_path"`
+	Size         int64               `json:"size"`
+	MtimeUnix    int64               `json:"mtime_unix"`
+	IsDeleted    bool                `json:"is_deleted"`
+	Chunks       []chunker.ChunkMeta `json:"chunks"`
+}
+
+func (c *SyncClient) CommitFile(ctx context.Context, reqBody CommitFileReq) (int64, error) {
+	payload, err := json.Marshal(reqBody)
+	if err != nil {
+		return 0, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/sync/files/commit", bytes.NewReader(payload))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(resp.Body)
+		return 0, fmt.Errorf("commit file %s: status %d: %s", reqBody.RelativePath, resp.StatusCode, string(body))
+	}
+
+	var out struct {
+		SyncSeq int64 `json:"sync_seq"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return 0, err
+	}
+	return out.SyncSeq, nil
 }
