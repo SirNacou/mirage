@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
+	"github.com/SirNacou/mirage/packages/sync-core/protocol"
 )
 
 type SyncClient struct {
@@ -132,7 +135,12 @@ func (c *SyncClient) CommitFile(ctx context.Context, reqBody CommitFileReq) (int
 		return 0, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/sync/files/commit", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		c.baseURL+"/api/sync/files/commit",
+		bytes.NewReader(payload),
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -146,7 +154,12 @@ func (c *SyncClient) CommitFile(ctx context.Context, reqBody CommitFileReq) (int
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		body, _ := io.ReadAll(resp.Body)
-		return 0, fmt.Errorf("commit file %s: status %d: %s", reqBody.RelativePath, resp.StatusCode, string(body))
+		return 0, fmt.Errorf(
+			"commit file %s: status %d: %s",
+			reqBody.RelativePath,
+			resp.StatusCode,
+			string(body),
+		)
 	}
 
 	var out struct {
@@ -156,4 +169,41 @@ func (c *SyncClient) CommitFile(ctx context.Context, reqBody CommitFileReq) (int
 		return 0, err
 	}
 	return out.SyncSeq, nil
+}
+
+func (c *SyncClient) ListChanges(
+	ctx context.Context,
+	rootID string,
+	since int64,
+) (protocol.SyncChangesResp, error) {
+	u, err := url.Parse(c.baseURL + "/api/sync/changes")
+	if err != nil {
+		return protocol.SyncChangesResp{}, err
+	}
+	q := u.Query()
+	q.Set("root_id", rootID)
+	q.Set("since", strconv.FormatInt(since, 10))
+	u.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return protocol.SyncChangesResp{}, err
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return protocol.SyncChangesResp{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return protocol.SyncChangesResp{}, fmt.Errorf("list changes: status %d", resp.StatusCode)
+	}
+
+	var out protocol.SyncChangesResp
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return protocol.SyncChangesResp{}, err
+	}
+
+	return out, nil
 }
