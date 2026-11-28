@@ -1,14 +1,14 @@
-version: '3'
+version: "3"
 
 vars:
   APP_NAME: "desktop"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
-  # Target OS for build/package/run. Defaults to the host OS, and is overridden
-  # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
-  # tasks below dispatch to the matching platform Taskfile via this variable.
-  GOOS: '{{.GOOS | default OS}}'
+  VITE_PORT: "{{.WAILS_VITE_PORT | default 9245}}"
+  GOOS: "{{.GOOS | default OS}}"
+  DB_DIR: "./internal/state/migrations"
+  DB_PATH: '{{.DB_PATH | default "./sync-folder/.mirage/state.db"}}'
+  BOB_CONFIG: "./internal/state/bobgen.yaml"
 
 includes:
   common: ./build/Taskfile.yml
@@ -68,3 +68,42 @@ tasks:
     summary: Builds and runs the Docker image
     cmds:
       - task: common:run:docker
+
+  # --- Database Migrations (Goose) & Code Generation (Bob) ---
+
+  db:create:
+    summary: "Creates a new SQLite migration file (usage: task db:create -- add_something)"
+    interactive: true
+    requires:
+      vars:
+        - CLI_ARGS
+    preconditions:
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: "Migration name is required. Run: task desktop:db:create -- <migration_name>"
+    cmds:
+      - mkdir -p {{.DB_DIR}}
+      - goose -dir {{.DB_DIR}} create {{.CLI_ARGS}} sql
+
+  db:migrate:
+    summary: Applies all pending SQLite migrations
+    cmds:
+      - mkdir -p $(dirname {{.DB_PATH}})
+      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} up
+
+  db:rollback:
+    summary: Rolls back the last SQLite migration
+    cmds:
+      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} down
+
+  db:status:
+    summary: Shows the current SQLite migration status
+    cmds:
+      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} status
+
+  db:gen:
+    summary: Runs migrations on a clean temp SQLite DB and generates Bob models
+    cmds:
+      - rm -f /tmp/mirage_bobgen.db
+      - goose -dir {{.DB_DIR}} sqlite3 /tmp/mirage_bobgen.db up
+      - bobgen-sqlite -c {{.BOB_CONFIG}}
+      - rm -f /tmp/mirage_bobgen.db

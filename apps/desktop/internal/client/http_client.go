@@ -31,7 +31,7 @@ func NewSyncClient(baseURL string) *SyncClient {
 
 func (c *SyncClient) CheckBlocks(ctx context.Context, hashes []string) ([]string, error) {
 	if len(hashes) == 0 {
-		return make([]string, 0, 0), nil
+		return make([]string, 0), nil
 	}
 
 	payload, err := json.Marshal(map[string][]string{"hashes": hashes})
