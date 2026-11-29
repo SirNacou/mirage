@@ -1,6 +1,6 @@
 sqlite:
   # Database connection string for Bob to inspect your schema
-  dsn: "file:/tmp/mirage_bobgen.db"
+  dsn: "file:./tmp_bobgen.db"
   # Use the pgx/v5 driver wrapper
   # driver: "github.com/jackc/pgx/v5/stdlib"
   uuid_pkg: "uuid"
@@ -13,23 +13,23 @@ plugins:
   dbinfo:
     disabled: false
     pkgname: "dbinfo"
-    destination: "gen/dbinfo"
+    destination: "internal/state/gen/dbinfo"
   enums:
     disabled: false
     pkgname: "enums"
-    destination: "gen/enums"
+    destination: "internal/state/gen/enums"
   models:
     disabled: false
     pkgname: "models"
-    destination: "gen/models"
+    destination: "internal/state/gen/models"
   factory:
     disabled: false
     pkgname: "factory"
-    destination: "gen/factory"
+    destination: "internal/state/gen/factory"
   dberrors:
     disabled: false
     pkgname: "dberrors"
-    destination: "gen/dberrors"
+    destination: "internal/state/gen/dberrors"
   where:
     disabled: false
   loaders:

@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 	"github.com/pressly/goose/v3"
+	"github.com/sirnacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/stephenafamo/bob"
 )
 
@@ -59,4 +61,12 @@ func Open(syncRoot string) (*Store, error) {
 
 func (s *Store) Close() error {
 	return s.rawDB.Close()
+}
+
+func (s *Store) GetLastSyncSeq(ctx context.Context) (int64, error) {
+	cursor, err := models.FindSyncCursor(ctx, s.exec, 1)
+	if err != nil {
+		return 0, err
+	}
+	return cursor.LastSyncSeq, nil
 }

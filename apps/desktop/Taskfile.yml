@@ -8,7 +8,7 @@ vars:
   GOOS: "{{.GOOS | default OS}}"
   DB_DIR: "./internal/state/migrations"
   DB_PATH: '{{.DB_PATH | default "./sync-folder/.mirage/state.db"}}'
-  BOB_CONFIG: "./internal/state/bobgen.yaml"
+  BOB_CONFIG: "./internal/state/bobgen.yml"
 
 includes:
   common: ./build/Taskfile.yml
@@ -72,38 +72,35 @@ tasks:
   # --- Database Migrations (Goose) & Code Generation (Bob) ---
 
   db:create:
-    summary: "Creates a new SQLite migration file (usage: task db:create -- add_something)"
-    interactive: true
+    summary: "Creates a new SQLite migration (usage: task desktop:db:create NAME=init_schema)"
+    dir: '{{.TASKFILE_DIR}}'
     requires:
-      vars:
-        - CLI_ARGS
-    preconditions:
-      - sh: test -n "{{.CLI_ARGS}}"
-        msg: "Migration name is required. Run: task desktop:db:create -- <migration_name>"
+      vars: [NAME]
     cmds:
-      - mkdir -p {{.DB_DIR}}
-      - goose -dir {{.DB_DIR}} create {{.CLI_ARGS}} sql
+      - go tool goose -dir {{.DB_DIR}} create {{.NAME}} sql
 
   db:migrate:
     summary: Applies all pending SQLite migrations
+    dir: '{{.TASKFILE_DIR}}'
     cmds:
-      - mkdir -p $(dirname {{.DB_PATH}})
-      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} up
+      - go tool goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} up
 
   db:rollback:
     summary: Rolls back the last SQLite migration
+    dir: '{{.TASKFILE_DIR}}'
     cmds:
-      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} down
+      - go tool goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} down
 
   db:status:
-    summary: Shows the current SQLite migration status
+    summary: Shows current SQLite migration status
+    dir: '{{.TASKFILE_DIR}}'
     cmds:
-      - goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} status
+      - go tool goose -dir {{.DB_DIR}} sqlite3 {{.DB_PATH}} status
 
   db:gen:
-    summary: Runs migrations on a clean temp SQLite DB and generates Bob models
+    summary: Runs migrations on a temp SQLite DB and generates Bob models
+    dir: '{{.TASKFILE_DIR}}'
     cmds:
-      - rm -f /tmp/mirage_bobgen.db
-      - goose -dir {{.DB_DIR}} sqlite3 /tmp/mirage_bobgen.db up
-      - bobgen-sqlite -c {{.BOB_CONFIG}}
-      - rm -f /tmp/mirage_bobgen.db
+      - defer: rm -f ./tmp_bobgen.db
+      - go tool goose -dir {{.DB_DIR}} sqlite3 ./tmp_bobgen.db up
+      - go tool bobgen-sqlite -c {{.BOB_CONFIG}}
