@@ -4,14 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
+	"github.com/aarondl/opt/omit"
 	"github.com/pressly/goose/v3"
 	"github.com/sirnacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/sqlite"
+	"github.com/stephenafamo/bob/dialect/sqlite/dm"
+	"github.com/stephenafamo/bob/dialect/sqlite/im"
 )
 
 //go:embed migrations/*.sql
@@ -69,4 +75,89 @@ func (s *Store) GetLastSyncSeq(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return cursor.LastSyncSeq, nil
+}
+
+func (s *Store) SetLastSyncSeq(ctx context.Context, seq int64) error {
+	cursor := &models.SyncCursor{ID: 1}
+	return cursor.Update(ctx, s.exec, &models.SyncCursorSetter{
+		LastSyncSeq: omit.From(seq),
+	})
+}
+
+func (s *Store) GetFile(ctx context.Context, relPath string) (*LocalFileRecord, error) {
+	row, err := models.FindLocalFile(ctx, s.exec, relPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var chunks []chunker.ChunkMeta
+	if err := json.Unmarshal([]byte(row.ChunksJSON), &chunks); err != nil {
+		return nil, err
+	}
+
+	return &LocalFileRecord{
+		RelativePath:  row.RelativePath,
+		Size:          row.Size,
+		MtimeUnix:     row.MtimeUnix,
+		LastSyncedSeq: row.LastSyncedSeq,
+		Chunks:        chunks,
+	}, nil
+}
+
+func (s *Store) ListAllFiles(ctx context.Context) (map[string]LocalFileRecord, error) {
+	rows, err := models.LocalFiles.Query().All(ctx, s.exec)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make(map[string]LocalFileRecord, len(rows))
+	for _, row := range rows {
+		var chunks []chunker.ChunkMeta
+		_ = json.Unmarshal([]byte(row.ChunksJSON), &chunks)
+		res[row.RelativePath] = LocalFileRecord{
+			RelativePath:  row.RelativePath,
+			Size:          row.Size,
+			MtimeUnix:     row.MtimeUnix,
+			LastSyncedSeq: row.LastSyncedSeq,
+			Chunks:        chunks,
+		}
+	}
+	return res, nil
+}
+
+func (s *Store) UpsertFile(ctx context.Context, rec LocalFileRecord) error {
+	chunksJSON, err := json.Marshal(rec.Chunks)
+	if err != nil {
+		return err
+	}
+
+	_, err = models.LocalFiles.Insert(
+		&models.LocalFileSetter{
+			RelativePath:  omit.From(rec.RelativePath),
+			Size:          omit.From(rec.Size),
+			MtimeUnix:     omit.From(rec.MtimeUnix),
+			LastSyncedSeq: omit.From(rec.LastSyncedSeq),
+			ChunksJSON:    omit.From(string(chunksJSON)),
+		},
+		im.OnConflict(models.LocalFiles.Columns.RelativePath.Name()).DoUpdate(
+			im.SetExcluded(
+				models.LocalFiles.Columns.Size.Name(),
+				models.LocalFiles.Columns.MtimeUnix.Name(),
+				models.LocalFiles.Columns.LastSyncedSeq.Name(),
+				models.LocalFiles.Columns.ChunksJSON.Name(),
+			),
+		),
+	).Exec(ctx, s.exec)
+
+	return err
+}
+
+func (s *Store) DeleteFile(ctx context.Context, relPath string) error {
+	_, err := models.LocalFiles.Delete(
+		dm.Where(models.LocalFiles.Columns.RelativePath.EQ(sqlite.Arg(relPath))),
+	).Exec(ctx, s.exec)
+	return err
 }
