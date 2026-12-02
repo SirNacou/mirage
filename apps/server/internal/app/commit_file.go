@@ -7,6 +7,7 @@ import (
 	"github.com/SirNacou/mirage/apps/server/internal/domain"
 	"github.com/SirNacou/mirage/apps/server/internal/infra/db/gen/models"
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
+	"github.com/SirNacou/mirage/packages/sync-core/protocol"
 	"github.com/aarondl/opt/omit"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
@@ -41,10 +42,7 @@ func (h *CommitFileHandler) Handle(ctx context.Context, cmd CommitFileCommand) (
 		return 0, err
 	}
 
-	rootID := cmd.RootID
-	if rootID == "" {
-		rootID = "default"
-	}
+	rootID := protocol.NormalizeRootID(cmd.RootID)
 
 	chunks := cmd.Chunks
 	if chunks == nil {

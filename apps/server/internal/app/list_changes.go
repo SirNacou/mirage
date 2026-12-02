@@ -27,10 +27,7 @@ func (h *ListChangesHandler) Handle(
 	ctx context.Context,
 	q ListChangesQuery,
 ) (protocol.SyncChangesResp, error) {
-	rootID := q.RootID
-	if rootID == "" {
-		rootID = "default"
-	}
+	rootID := protocol.NormalizeRootID(q.RootID)
 
 	files, err := models.Files.Query(
 		models.SelectWhere.Files.RootID.EQ(rootID),
