@@ -140,12 +140,12 @@ func (p *Puller) writeFileFromChunks(
 		return fmt.Errorf("create parent dirs: %w", err)
 	}
 
-	stagingDir := filepath.Join(p.syncRoot, ".mirage", "tmp")
+	stagingDir := filepath.Join(p.syncRoot, mirageMetadataDir, mirageTempDir)
 	if err := os.MkdirAll(stagingDir, 0o755); err != nil {
 		return fmt.Errorf("create staging dir: %w", err)
 	}
 
-	tmpFile, err := os.CreateTemp(stagingDir, "pull-*.part")
+	tmpFile, err := os.CreateTemp(stagingDir, pullTempFilePattern)
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}

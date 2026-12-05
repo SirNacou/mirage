@@ -14,6 +14,13 @@ import (
 	"github.com/sirnacou/mirage/apps/desktop/internal/client"
 )
 
+const (
+	mirageMetadataDir   = ".mirage"
+	mirageTempDir       = "tmp"
+	pullTempFilePattern = "pull-*.part"
+	partialFileSuffix   = ".part"
+)
+
 // BlockUploader defines the client methods required by the push loop.
 type BlockUploader interface {
 	CheckBlocks(ctx context.Context, hashes []string) ([]string, error)
@@ -248,11 +255,12 @@ func isIgnoredRelPath(relSlash string) bool {
 	if cleaned == "" || cleaned == "." {
 		return true
 	}
-	if cleaned == ".mirage" || strings.HasPrefix(cleaned, ".mirage/") {
+	if cleaned == mirageMetadataDir || strings.HasPrefix(cleaned, mirageMetadataDir+"/") {
 		return true
 	}
 	// Only ignore staging part files created during pull assembly.
-	if strings.HasPrefix(cleaned, ".mirage/tmp/") || strings.HasSuffix(cleaned, ".part") {
+	if strings.HasPrefix(cleaned, mirageMetadataDir+"/"+mirageTempDir+"/") ||
+		strings.HasSuffix(cleaned, partialFileSuffix) {
 		return true
 	}
 	return false
