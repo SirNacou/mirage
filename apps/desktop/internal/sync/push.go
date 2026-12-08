@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SirNacou/mirage/apps/desktop/internal/client"
+	"github.com/SirNacou/mirage/apps/desktop/internal/model"
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 	"github.com/SirNacou/mirage/packages/sync-core/protocol"
-	"github.com/sirnacou/mirage/apps/desktop/internal/client"
 )
 
 const (
@@ -30,8 +31,8 @@ type BlockUploader interface {
 
 // PushStore defines the SQLite state operations required by the push loop.
 type PushStore interface {
-	ListFiles(ctx context.Context) ([]FileRecord, error)
-	UpsertFile(ctx context.Context, rec FileRecord) error
+	ListFiles(ctx context.Context) ([]model.FileRecord, error)
+	UpsertFile(ctx context.Context, rec model.FileRecord) error
 	DeleteFile(ctx context.Context, relPath string) error
 	SetLastSyncSeq(ctx context.Context, seq int64) error
 }
@@ -59,7 +60,7 @@ func (p *Pusher) PushOnce(ctx context.Context) error {
 		return fmt.Errorf("list local files: %w", err)
 	}
 
-	knownByPath := make(map[string]FileRecord, len(knownFiles))
+	knownByPath := make(map[string]model.FileRecord, len(knownFiles))
 	for _, rec := range knownFiles {
 		knownByPath[rec.RelativePath] = rec
 	}
@@ -205,7 +206,7 @@ func (p *Pusher) pushFile(
 		return fmt.Errorf("commit file: %w", err)
 	}
 
-	if err := p.store.UpsertFile(ctx, FileRecord{
+	if err := p.store.UpsertFile(ctx, model.FileRecord{
 		RelativePath:  relSlash,
 		Size:          size,
 		MtimeUnix:     mtimeUnix,

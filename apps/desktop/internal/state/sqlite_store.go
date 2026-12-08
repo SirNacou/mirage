@@ -10,10 +10,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/SirNacou/mirage/apps/desktop/internal/model"
+	"github.com/SirNacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 	"github.com/aarondl/opt/omit"
 	"github.com/pressly/goose/v3"
-	"github.com/sirnacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/sqlite"
 	"github.com/stephenafamo/bob/dialect/sqlite/dm"
@@ -23,20 +24,14 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-type LocalFileRecord struct {
-	RelativePath  string
-	Size          int64
-	MtimeUnix     int64
-	LastSyncedSeq int64
-	Chunks        []chunker.ChunkMeta
-}
+type LocalFileRecord = model.FileRecord
 
 type Store struct {
 	rawDB *sql.DB
 	exec  bob.DB
 }
 
-func Open(syncRoot string) (*Store, error) {
+func OpenStore(syncRoot string) (*Store, error) {
 	metaDir := filepath.Join(syncRoot, ".mirage")
 	if err := os.MkdirAll(filepath.Join(metaDir, "tmp"), 0o755); err != nil {
 		return nil, fmt.Errorf("create .mirage dir: %w", err)
@@ -84,7 +79,7 @@ func (s *Store) SetLastSyncSeq(ctx context.Context, seq int64) error {
 	})
 }
 
-func (s *Store) GetFile(ctx context.Context, relPath string) (*LocalFileRecord, error) {
+func (s *Store) GetFile(ctx context.Context, relPath string) (*model.FileRecord, error) {
 	row, err := models.FindLocalFile(ctx, s.exec, relPath)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -95,10 +90,10 @@ func (s *Store) GetFile(ctx context.Context, relPath string) (*LocalFileRecord, 
 
 	var chunks []chunker.ChunkMeta
 	if err := json.Unmarshal([]byte(row.ChunksJSON), &chunks); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode chunks for %q: %w", row.RelativePath, err)
 	}
 
-	return &LocalFileRecord{
+	return &model.FileRecord{
 		RelativePath:  row.RelativePath,
 		Size:          row.Size,
 		MtimeUnix:     row.MtimeUnix,
@@ -108,27 +103,42 @@ func (s *Store) GetFile(ctx context.Context, relPath string) (*LocalFileRecord, 
 }
 
 func (s *Store) ListAllFiles(ctx context.Context) (map[string]LocalFileRecord, error) {
+	files, err := s.ListFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make(map[string]LocalFileRecord, len(files))
+	for _, file := range files {
+		res[file.RelativePath] = file
+	}
+	return res, nil
+}
+
+func (s *Store) ListFiles(ctx context.Context) ([]model.FileRecord, error) {
 	rows, err := models.LocalFiles.Query().All(ctx, s.exec)
 	if err != nil {
 		return nil, err
 	}
 
-	res := make(map[string]LocalFileRecord, len(rows))
+	res := make([]model.FileRecord, 0, len(rows))
 	for _, row := range rows {
 		var chunks []chunker.ChunkMeta
-		_ = json.Unmarshal([]byte(row.ChunksJSON), &chunks)
-		res[row.RelativePath] = LocalFileRecord{
+		if err := json.Unmarshal([]byte(row.ChunksJSON), &chunks); err != nil {
+			return nil, fmt.Errorf("decode chunks for %q: %w", row.RelativePath, err)
+		}
+		res = append(res, model.FileRecord{
 			RelativePath:  row.RelativePath,
 			Size:          row.Size,
 			MtimeUnix:     row.MtimeUnix,
 			LastSyncedSeq: row.LastSyncedSeq,
 			Chunks:        chunks,
-		}
+		})
 	}
 	return res, nil
 }
 
-func (s *Store) UpsertFile(ctx context.Context, rec LocalFileRecord) error {
+func (s *Store) UpsertFile(ctx context.Context, rec model.FileRecord) error {
 	chunksJSON, err := json.Marshal(rec.Chunks)
 	if err != nil {
 		return err

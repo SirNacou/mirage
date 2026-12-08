@@ -6,7 +6,7 @@ package factory
 import (
 	"context"
 
-	models "github.com/sirnacou/mirage/apps/desktop/internal/state/gen/models"
+	models "github.com/SirNacou/mirage/apps/desktop/internal/state/gen/models"
 )
 
 type Factory struct {

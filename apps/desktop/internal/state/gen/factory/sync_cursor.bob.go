@@ -7,9 +7,9 @@ import (
 	"context"
 	"testing"
 
+	models "github.com/SirNacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/aarondl/opt/omit"
 	"github.com/jaswdr/faker/v2"
-	models "github.com/sirnacou/mirage/apps/desktop/internal/state/gen/models"
 	"github.com/stephenafamo/bob"
 )
 

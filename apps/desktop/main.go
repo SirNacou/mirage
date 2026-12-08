@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"embed"
-
 	"log"
 	"time"
 
+	"github.com/SirNacou/mirage/apps/desktop/internal/client"
+	"github.com/SirNacou/mirage/apps/desktop/internal/state"
+	syncpkg "github.com/SirNacou/mirage/apps/desktop/internal/sync"
+	"github.com/SirNacou/mirage/apps/desktop/internal/ui"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -28,17 +32,41 @@ func init() {
 // and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
 // logs any error that might occur.
 func main() {
+	syncRoot := "./sync-folder"
+	rootID := "default"
+	serverURL := "http://localhost:8080"
 
-	// Create a new Wails application by providing the necessary options.
-	// Variables 'Name' and 'Description' are for application metadata.
-	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
-	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
-	// 'Mac' options tailor the application when running an macOS.
+	store, err := state.OpenStore(syncRoot)
+	if err != nil {
+		log.Fatalf("open state store: %v", err)
+	}
+	defer store.Close()
+
+	syncClient := client.NewSyncClient(serverURL)
+	puller := syncpkg.NewPuller(syncRoot, rootID, syncClient, store)
+	pusher := syncpkg.NewPusher(syncRoot, rootID, syncClient, store)
+	watcher, err := syncpkg.NewWatcher(syncRoot, syncpkg.WatcherOptions{})
+	if err != nil {
+		log.Fatalf("create watcher: %v", err)
+	}
+
+	syncService := ui.NewSyncService(context.Background(), nil)
+	engine := syncpkg.NewEngine(puller, pusher, watcher, syncService.EngineCallbacks())
+	syncService.SetEngine(engine)
+
+	if err := syncService.Start(); err != nil {
+		log.Fatalf("start sync service: %v", err)
+	}
+	defer func() {
+		_ = syncService.Stop()
+	}()
+
 	app := application.New(application.Options{
 		Name:        "desktop",
 		Description: "A demo of using raw HTML & CSS",
 		Services: []application.Service{
 			application.NewService(&GreetService{}),
+			application.NewService(syncService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -48,11 +76,6 @@ func main() {
 		},
 	})
 
-	// Create a new window with the necessary options.
-	// 'Title' is the title of the window.
-	// 'Mac' options tailor the window when running on macOS.
-	// 'BackgroundColour' is the background colour of the window.
-	// 'URL' is the URL that will be loaded into the webview.
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Window 1",
 		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
@@ -77,9 +100,17 @@ func main() {
 		}
 	}()
 
-	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
+	// Optional: emit sync status periodically or on sync updates so the UI stays live.
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			app.Event.Emit("sync:status", syncService.Status())
+		}
+	}()
 
+	// Run the application. This blocks until the application has been exited.
+	err = app.Run()
 	// If an error occurred while running the application, log it and exit.
 	if err != nil {
 		log.Fatal(err)

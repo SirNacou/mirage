@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SirNacou/mirage/apps/desktop/internal/model"
 	"github.com/SirNacou/mirage/packages/sync-core/chunker"
 	"github.com/SirNacou/mirage/packages/sync-core/protocol"
 	"github.com/zeebo/blake3"
@@ -28,18 +29,11 @@ type BlockFetcher interface {
 type PullStore interface {
 	GetLastSyncSeq(ctx context.Context) (int64, error)
 	SetLastSyncSeq(ctx context.Context, seq int64) error
-	UpsertFile(ctx context.Context, rec FileRecord) error
+	UpsertFile(ctx context.Context, rec model.FileRecord) error
 	DeleteFile(ctx context.Context, relPath string) error
 }
 
-// FileRecord mirrors the local_files metadata stored in SQLite.
-type FileRecord struct {
-	RelativePath  string
-	Size          int64
-	MtimeUnix     int64
-	LastSyncedSeq int64
-	Chunks        []chunker.ChunkMeta
-}
+type FileRecord = model.FileRecord
 
 type Puller struct {
 	syncRoot string
@@ -120,7 +114,7 @@ func (p *Puller) applyChange(ctx context.Context, ev protocol.FileChangeEvent) e
 		return err
 	}
 
-	return p.store.UpsertFile(ctx, FileRecord{
+	return p.store.UpsertFile(ctx, model.FileRecord{
 		RelativePath:  relSlash,
 		Size:          ev.Size,
 		MtimeUnix:     ev.MtimeUnix,
