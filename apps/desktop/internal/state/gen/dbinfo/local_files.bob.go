@@ -60,6 +60,15 @@ var LocalFiles = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		MtimeUnixNano: column{
+			Name:      "mtime_unix_nano",
+			DBType:    "INTEGER",
+			Default:   "0",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: localFileIndexes{
 		SqliteAutoindexLocalFiles1: index{
@@ -92,11 +101,12 @@ type localFileColumns struct {
 	MtimeUnix     column
 	LastSyncedSeq column
 	ChunksJSON    column
+	MtimeUnixNano column
 }
 
 func (c localFileColumns) AsSlice() []column {
 	return []column{
-		c.RelativePath, c.Size, c.MtimeUnix, c.LastSyncedSeq, c.ChunksJSON,
+		c.RelativePath, c.Size, c.MtimeUnix, c.LastSyncedSeq, c.ChunksJSON, c.MtimeUnixNano,
 	}
 }
 

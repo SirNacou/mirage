@@ -5,6 +5,7 @@ import (
 	"io"
 
 	chunkers "github.com/PlakarKorp/go-cdc-chunkers"
+	_ "github.com/PlakarKorp/go-cdc-chunkers/chunkers/fastcdc"
 	"github.com/zeebo/blake3"
 )
 
@@ -33,26 +34,29 @@ func SliceAndHash(r io.Reader, onChunk func(meta ChunkMeta, data []byte) error) 
 
 	for {
 		data, err := ck.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
+		if err != nil && err != io.EOF {
 			return nil, err
 		}
 
-		sum := blake3.Sum256(data)
-		meta := ChunkMeta{
-			Hash:   hex.EncodeToString(sum[:]),
-			Offset: offset,
-			Length: len(data),
-		}
-		manifest = append(manifest, meta)
-		offset += len(data)
-
-		if onChunk != nil {
-			if err := onChunk(meta, data); err != nil {
-				return nil, err
+		if len(data) > 0 {
+			sum := blake3.Sum256(data)
+			meta := ChunkMeta{
+				Hash:   hex.EncodeToString(sum[:]),
+				Offset: offset,
+				Length: len(data),
 			}
+			manifest = append(manifest, meta)
+			offset += len(data)
+
+			if onChunk != nil {
+				if err := onChunk(meta, data); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		if err == io.EOF {
+			break
 		}
 	}
 

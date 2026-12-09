@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/SirNacou/mirage/apps/server/internal/domain"
 	"github.com/SirNacou/mirage/apps/server/internal/infra/db/gen/models"
@@ -40,6 +41,35 @@ func (h *CommitFileHandler) Handle(ctx context.Context, cmd CommitFileCommand) (
 
 	if err := domain.ValidateManifest(cmd.Size, cmd.IsDeleted, cmd.Chunks); err != nil {
 		return 0, err
+	}
+
+	if len(cmd.Chunks) > 0 {
+		hashes := make([]string, 0, len(cmd.Chunks))
+		seen := make(map[string]struct{}, len(cmd.Chunks))
+		for _, chunk := range cmd.Chunks {
+			hash, err := domain.ParseBlockHash(chunk.Hash)
+			if err != nil {
+				return 0, err
+			}
+			if _, exists := seen[hash.String()]; !exists {
+				seen[hash.String()] = struct{}{}
+				hashes = append(hashes, hash.String())
+			}
+		}
+
+		rows, err := models.Chunks.Query(
+			models.SelectWhere.Chunks.Hash.In(hashes...),
+		).All(ctx, h.exec)
+		if err != nil {
+			return 0, fmt.Errorf("load committed blocks: %w", err)
+		}
+		available := make(map[string]int64, len(rows))
+		for _, row := range rows {
+			available[row.Hash] = row.Size
+		}
+		if err := domain.ValidateManifestBlocks(cmd.Chunks, available); err != nil {
+			return 0, err
+		}
 	}
 
 	rootID := protocol.NormalizeRootID(cmd.RootID)

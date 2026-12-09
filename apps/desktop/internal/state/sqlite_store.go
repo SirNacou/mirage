@@ -19,6 +19,7 @@ import (
 	"github.com/stephenafamo/bob/dialect/sqlite"
 	"github.com/stephenafamo/bob/dialect/sqlite/dm"
 	"github.com/stephenafamo/bob/dialect/sqlite/im"
+	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -97,6 +98,7 @@ func (s *Store) GetFile(ctx context.Context, relPath string) (*model.FileRecord,
 		RelativePath:  row.RelativePath,
 		Size:          row.Size,
 		MtimeUnix:     row.MtimeUnix,
+		MtimeUnixNano: row.MtimeUnixNano,
 		LastSyncedSeq: row.LastSyncedSeq,
 		Chunks:        chunks,
 	}, nil
@@ -131,6 +133,7 @@ func (s *Store) ListFiles(ctx context.Context) ([]model.FileRecord, error) {
 			RelativePath:  row.RelativePath,
 			Size:          row.Size,
 			MtimeUnix:     row.MtimeUnix,
+			MtimeUnixNano: row.MtimeUnixNano,
 			LastSyncedSeq: row.LastSyncedSeq,
 			Chunks:        chunks,
 		})
@@ -149,6 +152,7 @@ func (s *Store) UpsertFile(ctx context.Context, rec model.FileRecord) error {
 			RelativePath:  omit.From(rec.RelativePath),
 			Size:          omit.From(rec.Size),
 			MtimeUnix:     omit.From(rec.MtimeUnix),
+			MtimeUnixNano: omit.From(rec.MtimeUnixNano),
 			LastSyncedSeq: omit.From(rec.LastSyncedSeq),
 			ChunksJSON:    omit.From(string(chunksJSON)),
 		},
@@ -156,6 +160,7 @@ func (s *Store) UpsertFile(ctx context.Context, rec model.FileRecord) error {
 			im.SetExcluded(
 				models.LocalFiles.Columns.Size.Name(),
 				models.LocalFiles.Columns.MtimeUnix.Name(),
+				models.LocalFiles.Columns.MtimeUnixNano.Name(),
 				models.LocalFiles.Columns.LastSyncedSeq.Name(),
 				models.LocalFiles.Columns.ChunksJSON.Name(),
 			),

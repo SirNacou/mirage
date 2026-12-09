@@ -24,6 +24,7 @@ type LocalFile struct {
 	MtimeUnix     int64  `db:"mtime_unix" `
 	LastSyncedSeq int64  `db:"last_synced_seq" `
 	ChunksJSON    string `db:"chunks_json" `
+	MtimeUnixNano int64  `db:"mtime_unix_nano" `
 }
 
 // LocalFileSlice is an alias for a slice of pointers to LocalFile.
@@ -38,7 +39,7 @@ type LocalFilesQuery = *sqlite.ViewQuery[*LocalFile, LocalFileSlice]
 
 func buildLocalFileColumns(tableName string) localFileColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"relative_path", "size", "mtime_unix", "last_synced_seq", "chunks_json",
+		"relative_path", "size", "mtime_unix", "last_synced_seq", "chunks_json", "mtime_unix_nano",
 	)
 
 	if tableName != "" {
@@ -53,6 +54,7 @@ func buildLocalFileColumns(tableName string) localFileColumns {
 		MtimeUnix:     buildLocalFileColumn(tableName, "mtime_unix"),
 		LastSyncedSeq: buildLocalFileColumn(tableName, "last_synced_seq"),
 		ChunksJSON:    buildLocalFileColumn(tableName, "chunks_json"),
+		MtimeUnixNano: buildLocalFileColumn(tableName, "mtime_unix_nano"),
 	}
 }
 
@@ -64,6 +66,7 @@ type localFileColumns struct {
 	MtimeUnix     localFileColumn
 	LastSyncedSeq localFileColumn
 	ChunksJSON    localFileColumn
+	MtimeUnixNano localFileColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -114,10 +117,11 @@ type LocalFileSetter struct {
 	MtimeUnix     omit.Val[int64]  `db:"mtime_unix" `
 	LastSyncedSeq omit.Val[int64]  `db:"last_synced_seq" `
 	ChunksJSON    omit.Val[string] `db:"chunks_json" `
+	MtimeUnixNano omit.Val[int64]  `db:"mtime_unix_nano" `
 }
 
 func (s LocalFileSetter) SetColumns() []string {
-	vals := make([]string, 0, 5)
+	vals := make([]string, 0, 6)
 	if s.RelativePath.IsValue() {
 		vals = append(vals, "relative_path")
 	}
@@ -132,6 +136,9 @@ func (s LocalFileSetter) SetColumns() []string {
 	}
 	if s.ChunksJSON.IsValue() {
 		vals = append(vals, "chunks_json")
+	}
+	if s.MtimeUnixNano.IsValue() {
+		vals = append(vals, "mtime_unix_nano")
 	}
 	return vals
 }
@@ -151,6 +158,9 @@ func (s LocalFileSetter) Overwrite(t *LocalFile) {
 	}
 	if s.ChunksJSON.IsValue() {
 		t.ChunksJSON = s.ChunksJSON.MustGet()
+	}
+	if s.MtimeUnixNano.IsValue() {
+		t.MtimeUnixNano = s.MtimeUnixNano.MustGet()
 	}
 }
 
@@ -205,6 +215,13 @@ func (s *LocalFileSetter) Apply(q *dialect.InsertQuery) {
 				}
 				return sqlite.Arg(s.ChunksJSON.MustGet()).WriteSQL(ctx, w, d, start)
 			}))
+		case "mtime_unix_nano":
+			vals = append(vals, bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+				if s.MtimeUnixNano.IsUnset() {
+					return sqlite.Arg(nil).WriteSQL(ctx, w, d, start)
+				}
+				return sqlite.Arg(s.MtimeUnixNano.MustGet()).WriteSQL(ctx, w, d, start)
+			}))
 		}
 	}
 
@@ -216,7 +233,7 @@ func (s LocalFileSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s LocalFileSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 5)
+	exprs := make([]bob.Expression, 0, 6)
 
 	if s.RelativePath.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -253,6 +270,13 @@ func (s LocalFileSetter) Expressions(prefix ...string) []bob.Expression {
 		}})
 	}
 
+	if s.MtimeUnixNano.IsValue() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			sqlite.Quote(append(prefix, "mtime_unix_nano")...),
+			sqlite.Arg(s.MtimeUnixNano),
+		}})
+	}
+
 	return exprs
 }
 
@@ -263,7 +287,7 @@ func localFileScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, f
 		idx int
 		dst func(o *LocalFile) any
 	}
-	targets := make([]target, 0, 5)
+	targets := make([]target, 0, 6)
 	for i, col := range cols {
 		switch col {
 		case "relative_path":
@@ -276,6 +300,8 @@ func localFileScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc, f
 			targets = append(targets, target{i, func(o *LocalFile) any { return &o.LastSyncedSeq }})
 		case "chunks_json":
 			targets = append(targets, target{i, func(o *LocalFile) any { return &o.ChunksJSON }})
+		case "mtime_unix_nano":
+			targets = append(targets, target{i, func(o *LocalFile) any { return &o.MtimeUnixNano }})
 		}
 	}
 
@@ -366,6 +392,8 @@ func (o *LocalFile) Update(ctx context.Context, exec bob.Executor, s *LocalFileS
 
 	o.ChunksJSON = v.ChunksJSON
 
+	o.MtimeUnixNano = v.MtimeUnixNano
+
 	return nil
 }
 
@@ -394,6 +422,8 @@ func (o *LocalFile) Reload(ctx context.Context, exec bob.Executor) error {
 	o.LastSyncedSeq = o2.LastSyncedSeq
 
 	o.ChunksJSON = o2.ChunksJSON
+
+	o.MtimeUnixNano = o2.MtimeUnixNano
 
 	return nil
 }
@@ -461,6 +491,8 @@ func (o LocalFileSlice) copyMatchingRows(from ...*LocalFile) {
 		old.LastSyncedSeq = new.LastSyncedSeq
 
 		old.ChunksJSON = new.ChunksJSON
+
+		old.MtimeUnixNano = new.MtimeUnixNano
 	}
 }
 
@@ -562,6 +594,7 @@ type localFileWhere[Q sqlite.Filterable] struct {
 	MtimeUnix     sqlite.WhereMod[Q, int64]
 	LastSyncedSeq sqlite.WhereMod[Q, int64]
 	ChunksJSON    sqlite.WhereMod[Q, string]
+	MtimeUnixNano sqlite.WhereMod[Q, int64]
 }
 
 func (localFileWhere[Q]) AliasedAs(alias string) localFileWhere[Q] {
@@ -576,5 +609,6 @@ func buildLocalFileWhere[Q sqlite.Filterable](cols localFileColumns) localFileWh
 		MtimeUnix:     sqlite.Where[Q, int64](cols.MtimeUnix.Expression),
 		LastSyncedSeq: sqlite.Where[Q, int64](cols.LastSyncedSeq.Expression),
 		ChunksJSON:    sqlite.Where[Q, string](cols.ChunksJSON.Expression),
+		MtimeUnixNano: sqlite.Where[Q, int64](cols.MtimeUnixNano.Expression),
 	}
 }

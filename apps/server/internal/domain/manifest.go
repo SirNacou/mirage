@@ -48,3 +48,26 @@ func ValidateManifest(totalSize int64, isDeleted bool, chunks []chunker.ChunkMet
 	}
 	return nil
 }
+
+func ValidateManifestBlocks(chunks []chunker.ChunkMeta, available map[string]int64) error {
+	for i, chunk := range chunks {
+		hash, err := ParseBlockHash(chunk.Hash)
+		if err != nil {
+			return fmt.Errorf("chunk[%d]: %w", i, err)
+		}
+		size, exists := available[hash.String()]
+		if !exists {
+			return fmt.Errorf("chunk[%d]: block %s is not available", i, hash)
+		}
+		if size != int64(chunk.Length) {
+			return fmt.Errorf(
+				"chunk[%d]: block %s has size %d, want %d",
+				i,
+				hash,
+				size,
+				chunk.Length,
+			)
+		}
+	}
+	return nil
+}

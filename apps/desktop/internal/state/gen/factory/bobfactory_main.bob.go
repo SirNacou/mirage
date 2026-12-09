@@ -46,6 +46,7 @@ func (f *Factory) fromExistingLocalFile(ctx context.Context, m *models.LocalFile
 	o.MtimeUnix = func() int64 { return m.MtimeUnix }
 	o.LastSyncedSeq = func() int64 { return m.LastSyncedSeq }
 	o.ChunksJSON = func() string { return m.ChunksJSON }
+	o.MtimeUnixNano = func() int64 { return m.MtimeUnixNano }
 
 	return o
 }

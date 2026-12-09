@@ -39,6 +39,7 @@ type LocalFileTemplate struct {
 	MtimeUnix     func() int64
 	LastSyncedSeq func() int64
 	ChunksJSON    func() string
+	MtimeUnixNano func() int64
 
 	f *Factory
 
@@ -81,6 +82,10 @@ func (o LocalFileTemplate) BuildSetter() *models.LocalFileSetter {
 		val := o.ChunksJSON()
 		m.ChunksJSON = omit.From(val)
 	}
+	if o.MtimeUnixNano != nil {
+		val := o.MtimeUnixNano()
+		m.MtimeUnixNano = omit.From(val)
+	}
 
 	return m
 }
@@ -117,6 +122,9 @@ func (o LocalFileTemplate) Build() *models.LocalFile {
 	}
 	if o.ChunksJSON != nil {
 		m.ChunksJSON = o.ChunksJSON()
+	}
+	if o.MtimeUnixNano != nil {
+		m.MtimeUnixNano = o.MtimeUnixNano()
 	}
 
 	o.setModelRels(m)
@@ -279,6 +287,7 @@ func (m localFileMods) RandomizeAllColumns(f *faker.Faker) LocalFileMod {
 		LocalFileMods.RandomMtimeUnix(f),
 		LocalFileMods.RandomLastSyncedSeq(f),
 		LocalFileMods.RandomChunksJSON(f),
+		LocalFileMods.RandomMtimeUnixNano(f),
 	}
 }
 
@@ -433,6 +442,37 @@ func (m localFileMods) RandomChunksJSON(f *faker.Faker) LocalFileMod {
 	return LocalFileModFunc(func(_ context.Context, o *LocalFileTemplate) {
 		o.ChunksJSON = func() string {
 			return random_string(f)
+		}
+	})
+}
+
+// Set the model columns to this value
+func (m localFileMods) MtimeUnixNano(val int64) LocalFileMod {
+	return LocalFileModFunc(func(_ context.Context, o *LocalFileTemplate) {
+		o.MtimeUnixNano = func() int64 { return val }
+	})
+}
+
+// Set the Column from the function
+func (m localFileMods) MtimeUnixNanoFunc(f func() int64) LocalFileMod {
+	return LocalFileModFunc(func(_ context.Context, o *LocalFileTemplate) {
+		o.MtimeUnixNano = f
+	})
+}
+
+// Clear any values for the column
+func (m localFileMods) UnsetMtimeUnixNano() LocalFileMod {
+	return LocalFileModFunc(func(_ context.Context, o *LocalFileTemplate) {
+		o.MtimeUnixNano = nil
+	})
+}
+
+// Generates a random value for the column using the given faker
+// if faker is nil, a default faker is used
+func (m localFileMods) RandomMtimeUnixNano(f *faker.Faker) LocalFileMod {
+	return LocalFileModFunc(func(_ context.Context, o *LocalFileTemplate) {
+		o.MtimeUnixNano = func() int64 {
+			return random_int64(f)
 		}
 	})
 }

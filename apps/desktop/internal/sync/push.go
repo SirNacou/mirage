@@ -34,7 +34,6 @@ type PushStore interface {
 	ListFiles(ctx context.Context) ([]model.FileRecord, error)
 	UpsertFile(ctx context.Context, rec model.FileRecord) error
 	DeleteFile(ctx context.Context, relPath string) error
-	SetLastSyncSeq(ctx context.Context, seq int64) error
 }
 
 type Pusher struct {
@@ -99,16 +98,18 @@ func (p *Pusher) PushOnce(ctx context.Context) error {
 		}
 
 		seenPaths[relSlash] = struct{}{}
-		mtimeUnix := info.ModTime().UTC().Unix()
+		modTime := info.ModTime().UTC()
+		mtimeUnix := modTime.Unix()
+		mtimeUnixNano := modTime.UnixNano()
 		size := info.Size()
 
 		if prev, ok := knownByPath[relSlash]; ok {
-			if prev.Size == size && prev.MtimeUnix == mtimeUnix {
+			if prev.Size == size && prev.MtimeUnixNano == mtimeUnixNano {
 				return nil
 			}
 		}
 
-		if err := p.pushFile(ctx, fullPath, relSlash, size, mtimeUnix); err != nil {
+		if err := p.pushFile(ctx, fullPath, relSlash, size, mtimeUnix, mtimeUnixNano); err != nil {
 			return fmt.Errorf("push file %q: %w", relSlash, err)
 		}
 		return nil
@@ -137,7 +138,7 @@ func (p *Pusher) PushOnce(ctx context.Context) error {
 func (p *Pusher) pushFile(
 	ctx context.Context,
 	fullPath, relSlash string,
-	size, mtimeUnix int64,
+	size, mtimeUnix, mtimeUnixNano int64,
 ) error {
 	f, err := os.Open(fullPath)
 	if err != nil {
@@ -210,23 +211,18 @@ func (p *Pusher) pushFile(
 		RelativePath:  relSlash,
 		Size:          size,
 		MtimeUnix:     mtimeUnix,
+		MtimeUnixNano: mtimeUnixNano,
 		LastSyncedSeq: seq,
 		Chunks:        manifest,
 	}); err != nil {
 		return fmt.Errorf("upsert local file state: %w", err)
 	}
 
-	if seq > 0 {
-		if err := p.store.SetLastSyncSeq(ctx, seq); err != nil {
-			return fmt.Errorf("update sync seq %d: %w", seq, err)
-		}
-	}
-
 	return nil
 }
 
 func (p *Pusher) pushDeletion(ctx context.Context, relSlash string, prevMtime int64) error {
-	seq, err := p.client.CommitFile(ctx, client.CommitFileReq{
+	_, err := p.client.CommitFile(ctx, client.CommitFileReq{
 		RootID:       p.rootID,
 		RelativePath: relSlash,
 		Size:         0,
@@ -240,12 +236,6 @@ func (p *Pusher) pushDeletion(ctx context.Context, relSlash string, prevMtime in
 
 	if err := p.store.DeleteFile(ctx, relSlash); err != nil {
 		return fmt.Errorf("delete local file state: %w", err)
-	}
-
-	if seq > 0 {
-		if err := p.store.SetLastSyncSeq(ctx, seq); err != nil {
-			return fmt.Errorf("update sync seq %d: %w", seq, err)
-		}
 	}
 
 	return nil
